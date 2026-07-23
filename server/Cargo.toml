@@ -62,7 +62,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 zeroize = { version = "1", features = ["derive"] }
-aes-gcm = { version = "0.10", features = ["zeroize"] }
+aes-gcm = { version = "0.11", features = ["zeroize"] }
 argon2 = { version = "=0.5.3", features = ["zeroize"] }
 aes = "=0.8.4"
 cbc = { version = "=0.1.2", features = ["alloc", "zeroize"] }
