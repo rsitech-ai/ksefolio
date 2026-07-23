@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use KSeFolio, please cite this software."
+title: "KSeFolio"
+type: software
+version: 0.1.0
+authors:
+  - family-names: Sikora
+    given-names: Rafal
+    alias: s1korrrr
+    affiliation: RSI Tech
+    email: info@rsitech.ai
+    website: "https://rsitech.ai"
+url: "https://rsitech.ai"
+repository-code: "https://github.com/rsitech-ai/ksefolio"
+license: Apache-2.0
+abstract: >-
+  Open-source KSeF invoice and settlement intelligence for Polish businesses,
+  with a Rust backend and native SwiftUI applications for macOS and iPhone.

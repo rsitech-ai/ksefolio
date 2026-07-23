@@ -1,0 +1,56 @@
+# OPTIONAL / MANUAL — OpenSSF Scorecard sketch (Gate F / SLSA).
+#
+# Not required PR CI. Do not add this workflow as a branch-protection
+# required check. Operators run it via workflow_dispatch when collecting
+# evidence for docs/evidence/scorecard.md.
+#
+# A green run or published badge is NOT a Scorecard pass, Gate F, or SLSA.
+#
+# Third-party Actions below are pinned by full commit SHA (tag comment is
+# documentation only). Policy / verify / update:
+#   docs/operations/actions-pinning.md
+# Evidence inventory (Partial ≠ Gate F): docs/evidence/actions-pinning.md
+name: scorecard
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scorecard-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analysis:
+    name: OpenSSF Scorecard (optional)
+    runs-on: ubuntu-latest
+    # Non-blocking by design: manual only; never a required status check.
+    permissions:
+      contents: read
+      actions: read
+      # id-token: publish_results may use OIDC when enabled on the repo.
+      id-token: write
+      security-events: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Scorecard
+        uses: ossf/scorecard-action@4eaacf0543bb3f2c246792bd56e8cdeffafb205a # v2.4.3
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          # Public repos may publish to the OpenSSF API; still not a Gate F pass.
+          publish_results: true
+
+      - name: Upload SARIF artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: scorecard-sarif
+          path: results.sarif
+          retention-days: 14

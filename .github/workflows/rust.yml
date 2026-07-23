@@ -1,0 +1,68 @@
+# Rust workspace checks. No repository secrets or KSeF TEST credentials required.
+name: rust
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: fmt clippy test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    env:
+      CARGO_TERM_COLOR: always
+      KSEFOLIO_TEST_DATABASE_URL: postgres://ksefolio:ksefolio@localhost:5432/ksef_test
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ksefolio
+          POSTGRES_PASSWORD: ksefolio
+          POSTGRES_DB: ksef_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ksefolio -d ksef_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Replace curl|sh rustup (Scorecard downloadThenRun) with SHA-pinned Action.
+      # Explicit toolchain= because @rev is a commit SHA, not @stable.
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
+
+      - name: Select toolchain from rust-toolchain.toml
+        run: rustup show
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
+        with:
+          workspaces: server -> target
+          cache-on-failure: true
+
+      - name: cargo fmt --check
+        run: cargo fmt --all -- --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: cargo test --workspace
+        run: cargo test --workspace

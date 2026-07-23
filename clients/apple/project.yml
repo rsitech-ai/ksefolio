@@ -1,0 +1,179 @@
+name: KSeFolio
+options:
+  bundleIdPrefix: dev.ksefolio.community
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Community Debug builds are signing-free. The macOS Release target below
+    # enables Developer ID signing; notarization credentials remain external.
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    # Simulator Keychain APIs require an ad-hoc signature. Keep device/macOS
+    # community builds signing-free while making the local iOS runtime honest.
+    "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": "YES"
+    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+packages:
+  KSeFKit:
+    path: Packages/KSeFKit
+#
+# App Group (future signed widget distribution):
+#   group.dev.ksefolio.community
+# Shared by main apps + widget extensions for WidgetSnapshotStore.
+# The current app targets do not embed the widget targets. Enable embedding
+# only after this group is provisioned for both host and extension identifiers
+# and the signed archive has a cross-process snapshot smoke test.
+#
+targets:
+  KSeFolioiOS:
+    type: application
+    platform: iOS
+    sources:
+      - Apps/iOS/Sources
+      - Apps/Shared/Sources
+      - path: Apps/Shared/Resources
+        buildPhase: resources
+    dependencies:
+      - package: KSeFKit
+        products:
+          [
+            KSeFDomain,
+            KSeFIntelligence,
+            KSeFFoundationModels,
+            KSeFCoreML,
+            KSeFSync,
+            KSeFAppSupport,
+          ]
+    info:
+      path: Apps/iOS/Info.plist
+      properties:
+        UILaunchScreen: {}
+        CFBundleDisplayName: KSeFolio
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Dev server is plain http on the local machine/network only.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.ksefolio.community
+            CFBundleURLSchemes: [ksef]
+        # Opportunistic delta sync (design §20); timing is not guaranteed.
+        UIBackgroundModes: [fetch, remote-notification]
+        BGTaskSchedulerPermittedIdentifiers:
+          - dev.ksefolio.community.refresh
+  KSeFoliomacOS:
+    type: application
+    platform: macOS
+    sources:
+      - Apps/macOS/Sources
+      - Apps/Shared/Sources
+      - path: Apps/Shared/Resources
+        buildPhase: resources
+    dependencies:
+      - package: KSeFKit
+        products:
+          [
+            KSeFDomain,
+            KSeFIntelligence,
+            KSeFFoundationModels,
+            KSeFCoreML,
+            KSeFSync,
+            KSeFAppSupport,
+          ]
+    info:
+      path: Apps/macOS/Info.plist
+      properties:
+        CFBundleDisplayName: KSeFolio
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSHumanReadableCopyright: Copyright © 2026 Rafal Sikora
+        LSApplicationCategoryType: public.app-category.finance
+        # Dev server is plain http on the local machine/network only.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.ksefolio.community
+            CFBundleURLSchemes: [ksef]
+    entitlements:
+      path: Apps/macOS/KSeFoliomacOS.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-only: true
+    settings:
+      base:
+        ENABLE_APP_SANDBOX: "YES"
+        PRODUCT_NAME: KSeFolio
+      configs:
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: ai.rsitech.ksefolio.macos
+          CODE_SIGNING_ALLOWED: "YES"
+          CODE_SIGN_STYLE: Manual
+          DEVELOPMENT_TEAM: 2NY8A789TN
+          CODE_SIGN_IDENTITY: Developer ID Application
+          ENABLE_HARDENED_RUNTIME: "YES"
+  KSeFolioWidgetsiOS:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Apps/Widgets/Sources
+      - path: Apps/Shared/Resources/Localizable.xcstrings
+    dependencies:
+      - package: KSeFKit
+        products: [KSeFDomain]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.ksefolio.community.KSeFolioiOS.widgets
+        LD_RUNPATH_SEARCH_PATHS: ["$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks"]
+        # Standalone development target. Do not embed until the shared App
+        # Group is provisioned for both the host and extension.
+    info:
+      path: Apps/Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: KSeFolio
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  KSeFolioWidgetsmacOS:
+    type: app-extension
+    platform: macOS
+    sources:
+      - Apps/Widgets/Sources
+      - path: Apps/Shared/Resources/Localizable.xcstrings
+    dependencies:
+      - package: KSeFKit
+        products: [KSeFDomain]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.ksefolio.community.KSeFoliomacOS.widgets
+        LD_RUNPATH_SEARCH_PATHS: ["$(inherited)", "@executable_path/../Frameworks", "@executable_path/../../../../Frameworks"]
+        ENABLE_APP_SANDBOX: "YES"
+      configs:
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: ai.rsitech.ksefolio.macos.widgets
+          CODE_SIGNING_ALLOWED: "YES"
+          CODE_SIGN_STYLE: Manual
+          DEVELOPMENT_TEAM: 2NY8A789TN
+          CODE_SIGN_IDENTITY: Developer ID Application
+          ENABLE_HARDENED_RUNTIME: "YES"
+    info:
+      path: Apps/Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: KSeFolio
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Apps/Widgets/KSeFolioWidgets.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        # Standalone development target. Do not embed until the shared App
+        # Group is provisioned for both the host and extension.

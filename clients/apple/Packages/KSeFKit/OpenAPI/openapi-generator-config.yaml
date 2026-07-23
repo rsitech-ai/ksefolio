@@ -1,0 +1,7 @@
+# Swift OpenAPI Generator config (design §16 spike).
+# Hand-written KSeFAPI remains the source of truth until parity.
+generate:
+  - types
+  - client
+accessModifier: package
+namingStrategy: idiomatic

@@ -1,0 +1,17 @@
+# API Service sketch — ClusterIP only, not ingress/HA.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ksefolio-api
+  labels:
+    app.kubernetes.io/name: ksefolio-api
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: ksefolio
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ksefolio-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

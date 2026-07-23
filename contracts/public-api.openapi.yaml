@@ -1,0 +1,2348 @@
+openapi: 3.1.0
+info:
+  title: KSeFolio Public Client API
+  version: 0.1.0
+  description: >
+    Canonical contract between the Rust backend and native clients.
+    Monetary amounts are exact decimal strings. Clients must tolerate unknown
+    fields and unknown enum values. Errors use RFC 9457 problem+json.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+paths:
+  /v1/auth/authorize:
+    get:
+      operationId: authorizeOidc
+      summary: Start OIDC Authorization Code + PKCE via the backend facade.
+      security: []
+      parameters:
+        - name: redirect_uri
+          in: query
+          required: true
+          schema: { type: string }
+        - name: code_challenge
+          in: query
+          required: true
+          schema: { type: string }
+        - name: code_challenge_method
+          in: query
+          schema: { type: string, enum: [S256], default: S256 }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+        - name: nonce
+          in: query
+          schema: { type: string }
+        - name: platform
+          in: query
+          required: true
+          schema: { type: string, enum: [ios, macos] }
+      responses:
+        "307":
+          description: Redirect to the IdP or development-identity complete URL.
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/auth/callback:
+    get:
+      operationId: oidcProviderCallback
+      summary: Provider callback; redirects to the app with a one-time app code.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          schema: { type: string }
+        - name: state
+          in: query
+          schema: { type: string }
+        - name: error
+          in: query
+          schema: { type: string }
+      responses:
+        "307":
+          description: Redirect to the allowlisted app redirect_uri.
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/auth/token:
+    post:
+      operationId: exchangeAuthToken
+      summary: >
+        Exchange enrollment token, authorization code, or rotating refresh token
+        for a device-bound session.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TokenRequest"
+      responses:
+        "200":
+          description: Issued tokens.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/sessions:
+    get:
+      operationId: listSessions
+      summary: List device sessions for the authenticated user.
+      responses:
+        "200":
+          description: Session list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/sessions/{sessionID}:
+    delete:
+      operationId: revokeSession
+      summary: Remotely revoke a device session and its refresh family.
+      parameters:
+        - name: sessionID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organizations/{organizationID}/exports:
+    post:
+      operationId: createOrganizationExport
+      summary: >
+        Enqueue an async privacy export of org-authorized invoice summaries and
+        settlements (JSON or ZIP). Raw XML is included only when includeRaw=true
+        and the caller has invoice.export_raw. Requires Idempotency-Key and
+        invoice.read. Emits organization.export.request audit.
+      parameters:
+        - name: organizationID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationExportRequest"
+      responses:
+        "202":
+          description: Export job accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationExport"
+        "403":
+          description: Missing invoice.read or invoice.export_raw for includeRaw.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organizations/{organizationID}/exports/{exportID}:
+    get:
+      operationId: getOrganizationExport
+      summary: Poll one organization export job. Requires invoice.read.
+      parameters:
+        - name: organizationID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: exportID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: >
+            Export status. A completed export includes a freshly minted opaque
+            downloadPath only when the caller is the user who requested it;
+            other authorized organization members receive metadata without the
+            path.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationExport"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/export:
+    get:
+      operationId: getMyLatestExport
+      summary: >
+        Latest privacy export requested by the authenticated user in the active
+        organization. Requires invoice.read.
+      responses:
+        "200":
+          description: >
+            Latest export for the caller, with a freshly minted opaque
+            downloadPath when completed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationExport"
+        "404":
+          description: No export requested yet.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/exports/download/{downloadToken}:
+    get:
+      operationId: downloadExportArtifact
+      summary: >
+        Download a completed export via opaque token. Only the requesting user
+        may download. Tokens are stored only as requester-bound hashes, several
+        recent grants may coexist, and every grant expires with the export
+        (default 7 days).
+      parameters:
+        - name: downloadToken
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Export bytes (application/json or application/zip).
+          headers:
+            Content-Disposition:
+              description: >
+                Attachment disposition with suggested filename (live server always
+                sends `attachment; filename="…"`). Optional in the contract so
+                clients tolerate omission; same pattern as getInvoiceSource.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { type: string, format: binary }
+            application/zip:
+              schema: { type: string, format: binary }
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/me/deletion-request:
+    post:
+      operationId: createDeletionRequest
+      summary: >
+        Record an account deletion / wipe request. Clears all device sessions
+        and tokens for the user. Does not destroy organization financial
+        records (legal hold). Self-host deployments queue operator review
+        (operatorProcess=self_host_operator_review).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeletionRequestCreate"
+      responses:
+        "202":
+          description: Request recorded; sessions cleared.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletionRequest"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/client/bootstrap:
+    get:
+      operationId: getClientBootstrap
+      summary: Initial client state, capabilities, policy, and change cursor.
+      responses:
+        "200":
+          description: Bootstrap payload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bootstrap"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/client/changes:
+    get:
+      operationId: getClientChanges
+      summary: Durable ordered change feed after a cursor.
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 200 }
+      responses:
+        "200":
+          description: One change page. Clients advance their cursor only after
+            transactionally applying the page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangePage"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/client/events:
+    get:
+      operationId: getClientEvents
+      summary: Server-Sent Events wake-up hints. Never a source of truth.
+      responses:
+        "200":
+          description: SSE stream of opaque wake-up hints.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/client-policy:
+    get:
+      operationId: getClientPolicy
+      summary: Organization policy for cache, notifications, Spotlight, and AI.
+      responses:
+        "200":
+          description: Effective client policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientPolicy"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateClientPolicy
+      summary: >
+        Update organization client policy (capability client_policy.manage).
+        Appends an opaque-safe audit event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientPolicyUpdate"
+      responses:
+        "200":
+          description: Updated policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientPolicy"
+        "403":
+          description: Missing client_policy.manage capability.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: putClientPolicy
+      summary: >
+        Same as PATCH — update organization client policy
+        (capability client_policy.manage). Appends an opaque-safe audit event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientPolicyUpdate"
+      responses:
+        "200":
+          description: Updated policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientPolicy"
+        "403":
+          description: Missing client_policy.manage capability.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /v1/notification-events/{eventID}:
+    get:
+      operationId: getNotificationEvent
+      summary: >
+        Authorized notification detail after an opaque push or deep link.
+        APNs payloads contain only eventID; clients fetch detail here.
+      parameters:
+        - name: eventID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Notification event detail for the active organization.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationEvent"
+        "404":
+          description: Unknown event or wrong organization.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/devices:
+    post:
+      operationId: registerDevice
+      summary: Register a device session for push and revocation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceRegistration"
+      responses:
+        "201":
+          description: Registered device.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/devices/{deviceID}:
+    patch:
+      operationId: updateDevice
+      summary: Update push token or device metadata.
+      parameters:
+        - $ref: "#/components/parameters/DeviceID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceRegistration"
+      responses:
+        "200":
+          description: Updated device.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: revokeDevice
+      summary: Revoke a device session.
+      parameters:
+        - $ref: "#/components/parameters/DeviceID"
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/invoices:
+    get:
+      operationId: listInvoices
+      summary: Cursor-paginated invoice summaries for the active organization.
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - name: direction
+          in: query
+          schema:
+            type: string
+            enum: [receivable, payable]
+      responses:
+        "200":
+          description: Invoice page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoicePage"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/invoices/{invoiceID}:
+    get:
+      operationId: getInvoice
+      summary: Invoice detail with settlement evidence and relationships.
+      parameters:
+        - name: invoiceID
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Invoice detail.
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvoiceDetail"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/invoices/{invoiceID}/source:
+    get:
+      operationId: getInvoiceSource
+      summary: >
+        Stream raw invoice document bytes from object storage
+        (capability invoice.export_raw: owner). Access is audited
+        (sha256 + byteLength only; body never logged).
+      parameters:
+        - name: invoiceID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Raw source attachment.
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+            X-Content-SHA256:
+              schema: { type: string }
+          content:
+            application/xml:
+              schema: { type: string, format: binary }
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "403":
+          description: Missing invoice.export_raw capability.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "404":
+          description: Invoice or source not found.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/dashboard:
+    get:
+      operationId: getDashboard
+      summary: >
+        Org-scoped Overview projections (receivables, payables, overdue,
+        due-soon, reconciliation queue, unmatched bank value, sync freshness).
+        Authoritative for Overview; clients may show cached invoice-derived
+        totals only as a secondary offline hint. dueSoonDays is 7 until org
+        policy exists. Monetary amounts are exact decimal strings (Money).
+      responses:
+        "200":
+          description: Dashboard overview.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardOverview"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/reports/aging:
+    get:
+      operationId: getAgingReport
+      summary: >
+        Receivables and payables aging buckets by due-date age
+        (not_due, 1_30, 31_60, 61_90, over_90). Amounts are exact decimal
+        strings. Requires dashboard.read. Single-currency (dominant open book).
+      responses:
+        "200":
+          description: Aging report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgingReport"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/reports/cash-flow:
+    get:
+      operationId: getCashFlowReport
+      summary: >
+        Upcoming receivables and payables by due-date window
+        (1_7, 8_14, 15_30, 31_90). Overdue and undated open invoices are
+        excluded. Amounts are exact decimal strings. Requires dashboard.read.
+        Single-currency (dominant open book).
+      responses:
+        "200":
+          description: Cash-flow report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashFlowReport"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organizations/{organizationID}/members:
+    get:
+      operationId: listOrganizationMembers
+      summary: >
+        List organization members (email, display name, role).
+        Caller must be a member of the organization.
+      parameters:
+        - name: organizationID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Member list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationMemberList"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/organizations/{organizationID}/members/{userID}:
+    put:
+      operationId: updateOrganizationMemberRole
+      summary: >
+        Change a member's role. Requires organization.manage.
+        Org always retains at least one owner; only an owner may assign owner.
+        Emits organization.member.role_change audit event.
+      parameters:
+        - name: organizationID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: userID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationMemberRoleUpdate"
+      responses:
+        "200":
+          description: Updated member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationMember"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/sync-runs:
+    get:
+      operationId: listSyncRuns
+      summary: >
+        Cursor-paginated KSeF sync run history (newest first).
+        Requires dashboard.read.
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+          description: Opaque cursor `startedAt|id` from the previous page.
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: Sync run page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncRunPage" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: enqueueSyncRun
+      summary: >
+        Enqueue org-scoped ksef.sync job and a queued sync_run.
+        Requires Idempotency-Key and organization.manage.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        "202":
+          description: Accepted sync run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncRun" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/sync-runs/{syncRunID}:
+    get:
+      operationId: getSyncRun
+      summary: Fetch one sync run by id. Requires dashboard.read.
+      parameters:
+        - { name: syncRunID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Sync run.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SyncRun" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/ksef-connections:
+    get:
+      operationId: listKsefConnections
+      summary: List KSeF credential metadata (never private keys). Requires ksef_connection.read.
+      responses:
+        "200":
+          description: Credential metadata list.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KsefConnectionList" }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      operationId: createKsefConnection
+      summary: Register credential metadata only. Requires ksef_connection.manage.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KsefConnectionCreate" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KsefConnection" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/ksef-connections/{credentialID}/rotate:
+    post:
+      operationId: rotateKsefConnection
+      parameters:
+        - { name: credentialID, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KsefConnectionCreate" }
+      responses:
+        "200":
+          description: Replacement metadata.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KsefConnection" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/ksef-connections/{credentialID}/revoke:
+    post:
+      operationId: revokeKsefConnection
+      parameters:
+        - { name: credentialID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Revoked metadata.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KsefConnection" }
+        default: { $ref: "#/components/responses/Problem" }
+  /v1/jobs/dead-letters:
+    get:
+      operationId: listDeadLetterJobs
+      summary: >
+        Cursor-paginated dead-lettered jobs for the active organization
+        (capability jobs.dead_letters: accountant, administrator, owner).
+        Scoped by job payload organizationId.
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+          description: Last job id from the previous page.
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: Dead-letter job page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeadLetterJobPage"
+        "403":
+          description: Missing jobs.dead_letters capability.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/ops/object-store/reconcile:
+    post:
+      operationId: reconcileObjectStore
+      summary: >
+        Compare content-addressed object-store keys to raw_documents references
+        (capability organization.manage: administrator, owner). Report-only:
+        returns orphan and missing counts; never deletes store objects.
+      responses:
+        "200":
+          description: Reconcile counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ObjectStoreReconcileReport"
+        "403":
+          description: Missing organization.manage capability.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/jobs/{jobID}/requeue:
+    post:
+      operationId: requeueDeadLetterJob
+      summary: >
+        Requeue a dead-lettered job as pending (attempt reset).
+        Requires jobs.dead_letters; org-scoped via payload organizationId.
+      parameters:
+        - name: jobID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Job requeued as pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequeuedJob"
+        "403":
+          description: Missing jobs.dead_letters capability.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "404":
+          description: Job not found, not dead-lettered, or wrong organization.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/audit-events:
+    get:
+      operationId: listAuditEvents
+      summary: >
+        Append-only audit trail for the organization. Cursor is the last
+        sequence string; events are never updated or deleted.
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: Audit event page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditEventPage"
+        "403":
+          description: Missing audit.read capability.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/bank-imports:
+    post:
+      operationId: createBankImport
+      summary: Upload a bank statement into quarantine for detect/parse/commit.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BankImportCreate"
+      responses:
+        "202":
+          description: Import accepted into quarantine or committed idempotently.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BankImport"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/bank-imports/{importID}/reverse:
+    post:
+      operationId: reverseBankImport
+      summary: >
+        Reverse a committed bank import append-only. Restores invoice open
+        amounts, clears available transaction value, and cancels pending
+        suggestions. Source bytes and settlement history are retained.
+      parameters:
+        - name: importID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BankImportReverse"
+      responses:
+        "200":
+          description: Import reversed (or idempotent replay of a prior reverse).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BankImport"
+        "409":
+          description: Import is not in a reversible committed state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/bank-transactions:
+    get:
+      operationId: listBankTransactions
+      summary: Cursor-paginated bank transactions for the active organization.
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+          description: Last transaction id from the previous page.
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        "200":
+          description: Bank transaction page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BankTransactionPage"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/bank-transactions/{bankTransactionID}:
+    get:
+      operationId: getBankTransaction
+      summary: >
+        Org-scoped bank transaction by id (same shape as list items).
+        Used when reconciliation detail has a suggestion but the bank
+        side is missing from the local cache / first list page.
+      parameters:
+        - name: bankTransactionID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Bank transaction summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BankTransactionSummary"
+        "404":
+          description: Unknown bank transaction for this organization.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/bank-transactions/{bankTransactionID}/classify:
+    post:
+      operationId: classifyBankTransaction
+      summary: Classify bank tx without settlement; zeros availableAmount; audit + change_log.
+      parameters:
+        - name: bankTransactionID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClassifyBankTransactionRequest"
+      responses:
+        "200":
+          description: Classification recorded (or idempotent replay).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClassifyBankTransactionResult"
+        "403":
+          description: Missing settlement.create.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: Resource version conflict.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/settlements/manual:
+    post:
+      operationId: createManualSettlement
+      summary: >
+        Record a manual settlement (cash/card/compensation/other) against an
+        invoice. Append-only ledger; updates open_amount and payment_state.
+        Requires settlement.create. Idempotent via Idempotency-Key.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManualSettlementRequest"
+      responses:
+        "200":
+          description: Manual settlement recorded (or idempotent replay).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManualSettlementResult"
+        "403":
+          description: Missing settlement.create capability.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: Invoice resource version conflict.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/settlements/allocations:
+    post:
+      operationId: createSplitAllocations
+      summary: >
+        One-to-many bank payment allocation (design §18.2): multiple invoice lines whose
+        amounts must sum exactly to the bank transaction available_amount
+        (conservation). Rejects over-allocation. Append-only ledger events.
+        Requires settlement.create. Idempotent via Idempotency-Key; 409 on
+        bank or invoice expectedResourceVersion conflict.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SplitAllocationRequest"
+      responses:
+        "200":
+          description: Allocations recorded (or idempotent replay).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SplitAllocationResult"
+        "403":
+          description: Missing settlement.create capability.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: Bank or invoice resource version conflict.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/settlements/allocations/combine:
+    post:
+      operationId: createCombineAllocations
+      summary: >
+        Many-to-one bank payment allocation (design §18.2): multiple bank
+        transactions against one invoice. Each source amount must equal that
+        bank transaction's available_amount (per-tx conservation); total must
+        not exceed invoice open_amount. Updates invoice open_amount atomically.
+        Append-only ledger events. Requires settlement.create. Idempotent via
+        Idempotency-Key; 409 on invoice or bank expectedResourceVersion conflict.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CombineAllocationRequest"
+      responses:
+        "200":
+          description: Allocations recorded (or idempotent replay).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CombineAllocationResult"
+        "403":
+          description: Missing settlement.create capability.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: Invoice or bank resource version conflict.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/settlements/{settlementID}/reverse:
+    post:
+      operationId: reverseSettlement
+      summary: >
+        Append-only reverse of an allocation or manual settlement. Restores
+        invoice open_amount and payment_state (and bank available_amount for
+        allocations). Requires settlement.reverse. Idempotent via
+        Idempotency-Key; 409 on invoice expectedResourceVersion conflict.
+      parameters:
+        - name: settlementID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettlementReverseRequest"
+      responses:
+        "200":
+          description: Settlement reversed (or idempotent replay).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettlementReverseResult"
+        "403":
+          description: Missing settlement.reverse capability.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: >
+            Invoice resource version conflict, or settlement already reversed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/reconciliation/inbox:
+    get:
+      operationId: listReconciliationInbox
+      summary: Pending reconciliation suggestions for review.
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: Suggestion page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReconciliationInboxPage"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/reconciliation/suggestions/{suggestionID}/confirm:
+    post:
+      operationId: confirmReconciliationSuggestion
+      summary: Confirm a suggestion; append-only settlement; idempotent.
+      parameters:
+        - name: suggestionID
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReconciliationReviewRequest"
+      responses:
+        "200":
+          description: Confirmation result.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReconciliationReviewResult"
+        "409":
+          description: Resource version conflict.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /v1/reconciliation/suggestions/{suggestionID}/reject:
+    post:
+      operationId: rejectReconciliationSuggestion
+      summary: Reject a suggestion without mutating settlement truth.
+      parameters:
+        - name: suggestionID
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReconciliationReviewRequest"
+      responses:
+        "200":
+          description: Rejection recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReconciliationReviewResult"
+        "409":
+          description: Resource version conflict.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    DeviceID:
+      name: deviceID
+      in: path
+      required: true
+      schema: { type: string }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+  responses:
+    Problem:
+      description: RFC 9457 problem details with a stable `code`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code:
+          type: string
+          description: Stable machine-readable error code.
+        detail: { type: string }
+        traceID: { type: string }
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          type: string
+          description: Exact decimal string, e.g. "1234.56". Never a float.
+          pattern: '^-?[0-9]+(\.[0-9]+)?$'
+        currency:
+          type: string
+          description: ISO 4217 code.
+          pattern: "^[A-Z]{3}$"
+    Bootstrap:
+      type: object
+      required: [changeCursor, organizations, capabilities, policy, server]
+      properties:
+        changeCursor: { type: string }
+        organizations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Organization"
+        capabilities:
+          type: array
+          items: { type: string }
+        policy:
+          $ref: "#/components/schemas/ClientPolicy"
+        server:
+          $ref: "#/components/schemas/ServerCompatibility"
+        invoices:
+          type: array
+          description: First page of essential invoice summaries.
+          items:
+            $ref: "#/components/schemas/InvoiceSummary"
+    ServerCompatibility:
+      type: object
+      required: [version, minimumClientVersion, openAPIHash]
+      properties:
+        version: { type: string }
+        minimumClientVersion: { type: string }
+        openAPIHash: { type: string }
+    Organization:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        nip: { type: string }
+    ClientPolicy:
+      type: object
+      required: [aiPolicy]
+      properties:
+        aiPolicy:
+          type: string
+          description: Client must map unknown values to a safe fallback.
+          enum:
+            - aiDisabled
+            - onDeviceOnly
+            - onDeviceWithDownloadableModels
+            - managedNetworkProviderAllowed
+        spotlightIndexingAllowed: { type: boolean, default: false }
+        cacheRetentionDays: { type: integer }
+        notificationPreviewAllowed: { type: boolean, default: false }
+        requireLocalAuthForSensitiveActions:
+          type: boolean
+          default: true
+          description: >
+            When true, clients must require device-owner LocalAuthentication
+            before high-risk local mutations (user Settings cannot opt out).
+            When false, clients may honor a per-user opt-out.
+    ClientPolicyUpdate:
+      type: object
+      properties:
+        aiPolicy:
+          type: string
+          enum:
+            - aiDisabled
+            - onDeviceOnly
+            - onDeviceWithDownloadableModels
+            - managedNetworkProviderAllowed
+        spotlightIndexingAllowed: { type: boolean }
+        cacheRetentionDays: { type: integer, minimum: 1, maximum: 3650 }
+        notificationPreviewAllowed: { type: boolean }
+        requireLocalAuthForSensitiveActions: { type: boolean }
+    NotificationEvent:
+      type: object
+      required: [id, category, routeToken, createdAt, detail]
+      properties:
+        id: { type: string, format: uuid }
+        category: { type: string }
+        routeToken: { type: string }
+        createdAt: { type: string, format: date-time }
+        detail:
+          type: object
+          additionalProperties: true
+          description: >
+            Server-authorized detail fetched after open. Never present in APNs.
+    ChangePage:
+      type: object
+      required: [changes, nextCursor, highWaterMark]
+      properties:
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Change"
+        nextCursor: { type: string }
+        highWaterMark:
+          type: string
+          description: Server's latest cursor; equal to nextCursor when caught up.
+    Change:
+      type: object
+      required: [sequence, resourceType, resourceID, operation, resourceVersion]
+      properties:
+        sequence: { type: integer, format: int64 }
+        resourceType:
+          type: string
+          description: e.g. invoice, bankTransaction, suggestion, settlement.
+        resourceID: { type: string }
+        operation:
+          type: string
+          enum: [upsert, delete]
+        resourceVersion: { type: string }
+        payload:
+          description: >
+            Minimal resource payload; absent on delete (tombstone).
+            invoice → InvoiceSummary; bankTransaction → BankTransactionSummary;
+            suggestion → ReconciliationSuggestion (+ organizationID for cache scope).
+          oneOf:
+            - $ref: "#/components/schemas/InvoiceSummary"
+            - $ref: "#/components/schemas/BankTransactionSummary"
+            - $ref: "#/components/schemas/ReconciliationSuggestion"
+            - type: object
+              additionalProperties: true
+          examples:
+            - id: "11111111-1111-1111-1111-111111111111"
+              organizationID: "22222222-2222-2222-2222-222222222222"
+              bookingDate: "2026-07-01"
+              amount: { amount: "123.45", currency: "PLN" }
+              credit: true
+              remittance: "FV/2026/0001"
+              counterpartyName: "Kontrahent"
+              resourceVersion: "1"
+            - id: "33333333-3333-3333-3333-333333333333"
+              organizationID: "22222222-2222-2222-2222-222222222222"
+              bankTransactionID: "11111111-1111-1111-1111-111111111111"
+              invoiceID: "44444444-4444-4444-4444-444444444444"
+              confidence: 100
+              engineVersion: "v1"
+              features: [{ code: "EXACT_OPEN_AMOUNT", points: 30 }]
+              resourceVersion: "1"
+    DeviceRegistration:
+      type: object
+      required: [platform]
+      properties:
+        platform:
+          type: string
+          enum: [ios, macos]
+        pushToken: { type: string }
+        appVersion: { type: string }
+        osVersion: { type: string }
+        capabilities:
+          type: array
+          items: { type: string }
+    Device:
+      type: object
+      required: [id, platform]
+      properties:
+        id: { type: string }
+        platform: { type: string }
+        createdAt: { type: string, format: date-time }
+    TokenRequest:
+      type: object
+      properties:
+        grantType:
+          type: string
+          enum: [refresh_token, enrollment_token, authorization_code]
+        refreshToken: { type: string }
+        enrollmentToken: { type: string }
+        code: { type: string }
+        codeVerifier: { type: string }
+        redirectUri: { type: string }
+        platform: { type: string, enum: [ios, macos] }
+        appVersion: { type: string }
+        osVersion: { type: string }
+    TokenResponse:
+      type: object
+      required: [accessToken, expiresIn, refreshToken, deviceSessionID]
+      properties:
+        accessToken: { type: string }
+        expiresIn: { type: integer }
+        refreshToken: { type: string }
+        deviceSessionID: { type: string, format: uuid }
+    SessionList:
+      type: object
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeviceSession"
+    DeviceSession:
+      type: object
+      required: [id, platform, createdAt, current]
+      properties:
+        id: { type: string, format: uuid }
+        platform: { type: string }
+        createdAt: { type: string, format: date-time }
+        revokedAt: { type: [string, "null"], format: date-time }
+        current: { type: boolean }
+    InvoicePage:
+      type: object
+      required: [invoices, nextCursor]
+      properties:
+        invoices:
+          type: array
+          items:
+            $ref: "#/components/schemas/InvoiceSummary"
+        nextCursor: { type: string }
+    InvoiceSummary:
+      type: object
+      required:
+        - id
+        - organizationID
+        - direction
+        - counterpartyName
+        - invoiceNumber
+        - issueDate
+        - grossAmount
+        - openAmount
+        - paymentState
+        - resourceVersion
+      properties:
+        id: { type: string }
+        organizationID: { type: string }
+        direction:
+          type: string
+          enum: [receivable, payable]
+        counterpartyName: { type: string }
+        counterpartyNIP: { type: string }
+        invoiceNumber: { type: string }
+        ksefNumber: { type: string }
+        issueDate: { type: string, format: date }
+        dueDate: { type: string, format: date }
+        grossAmount:
+          $ref: "#/components/schemas/Money"
+        openAmount:
+          $ref: "#/components/schemas/Money"
+        paymentState:
+          type: string
+          description: Clients map unknown values to an explicit unknown case.
+          enum: [unverified, unpaid, partiallyPaid, paid, overpaid]
+        resourceVersion: { type: string }
+    InvoiceDetail:
+      allOf:
+        - $ref: "#/components/schemas/InvoiceSummary"
+        - type: object
+          properties:
+            saleDate: { type: string, format: date }
+            vatAmount:
+              $ref: "#/components/schemas/Money"
+            bankAccounts:
+              type: array
+              items: { type: string }
+            relatedInvoiceIDs:
+              type: array
+              items: { type: string }
+              description: >
+                Flat peer invoice IDs (either direction). Prefer `relations`
+                for correction-of / corrected-by roles.
+            relations:
+              type: array
+              items:
+                $ref: "#/components/schemas/InvoiceDocumentRelation"
+            settlements:
+              type: array
+              items:
+                $ref: "#/components/schemas/SettlementEvent"
+    InvoiceDocumentRelation:
+      type: object
+      required: [invoiceID, kind, role]
+      properties:
+        invoiceID: { type: string }
+        kind:
+          type: string
+          description: >
+            Relation kind. Known values include corrects, advances, finalizes,
+            replacesOfflineDocument. Unknown kinds are preserved.
+        role:
+          type: string
+          description: >
+            Perspective relative to the detail invoice. For kind=corrects:
+            correctionOf (this corrects peer) or correctedBy (peer corrects this).
+          enum:
+            - correctionOf
+            - correctedBy
+            - advances
+            - advancedBy
+            - finalizes
+            - finalizedBy
+            - related
+    SettlementEvent:
+      type: object
+      required: [id, kind, amount, occurredAt]
+      properties:
+        id: { type: string }
+        kind:
+          type: string
+          enum: [allocation, manual, reversal]
+        amount:
+          $ref: "#/components/schemas/Money"
+        occurredAt: { type: string, format: date-time }
+        note: { type: string }
+        reversesEventID:
+          type: string
+          format: uuid
+          description: Set when kind is reversal; id of the reversed event.
+    DashboardOverview:
+      type: object
+      required:
+        - asOf
+        - currency
+        - dueSoonDays
+        - receivablesTotal
+        - receivablesOverdueTotal
+        - payablesTotal
+        - payablesDueSoonTotal
+        - reconciliationPendingCount
+        - unmatchedBankTransactionTotal
+        - ksefSync
+        - bankImport
+        - certificateAlerts
+      properties:
+        asOf: { type: string, format: date-time }
+        currency:
+          type: string
+          description: >
+            Single-currency totals for the dominant open-book currency
+            (upgrade path - multi-currency breakdown).
+          pattern: "^[A-Z]{3}$"
+        dueSoonDays:
+          type: integer
+          description: Payables due within N calendar days (default 7).
+          example: 7
+        receivablesTotal:
+          $ref: "#/components/schemas/Money"
+        receivablesOverdueTotal:
+          $ref: "#/components/schemas/Money"
+        payablesTotal:
+          $ref: "#/components/schemas/Money"
+        payablesDueSoonTotal:
+          $ref: "#/components/schemas/Money"
+        reconciliationPendingCount: { type: integer, format: int64 }
+        unmatchedBankTransactionTotal:
+          $ref: "#/components/schemas/Money"
+        ksefSync:
+          $ref: "#/components/schemas/SyncFreshness"
+        bankImport:
+          $ref: "#/components/schemas/SyncFreshness"
+        certificateAlerts:
+          type: array
+          items: { $ref: "#/components/schemas/CertificateExpiryAlert" }
+
+    AgingBucketKey:
+      description: >
+        Open response enum. Known aging windows stay typed while future server
+        bucket keys remain decodable and are preserved by the client.
+      anyOf:
+        - type: string
+          enum: [not_due, 1_30, 31_60, 61_90, over_90]
+        - type: string
+    AgingBucket:
+      type: object
+      required: [key, amount]
+      properties:
+        key:
+          $ref: "#/components/schemas/AgingBucketKey"
+        amount:
+          type: string
+          description: Exact decimal string, e.g. "1234.56". Never a float.
+          pattern: '^-?[0-9]+(\.[0-9]+)?$'
+    AgingSide:
+      type: object
+      required: [buckets, total, currency]
+      properties:
+        buckets:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items: { $ref: "#/components/schemas/AgingBucket" }
+        total:
+          type: string
+          description: Sum of bucket amounts (exact decimal string).
+          pattern: '^-?[0-9]+(\.[0-9]+)?$'
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+    AgingReport:
+      type: object
+      required: [asOf, currency, receivables, payables]
+      properties:
+        asOf: { type: string, format: date-time }
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+        receivables:
+          $ref: "#/components/schemas/AgingSide"
+        payables:
+          $ref: "#/components/schemas/AgingSide"
+
+    CashFlowBucketKey:
+      description: >
+        Open response enum. Known cash-flow windows stay typed while future
+        server bucket keys remain decodable and are preserved by the client.
+      anyOf:
+        - type: string
+          enum: [1_7, 8_14, 15_30, 31_90]
+        - type: string
+    CashFlowBucket:
+      type: object
+      required: [key, amount]
+      properties:
+        key:
+          $ref: "#/components/schemas/CashFlowBucketKey"
+        amount:
+          type: string
+          description: Exact decimal string, e.g. "1234.56". Never a float.
+          pattern: '^-?[0-9]+(\.[0-9]+)?$'
+    CashFlowSide:
+      type: object
+      required: [buckets, total, currency]
+      properties:
+        buckets:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items: { $ref: "#/components/schemas/CashFlowBucket" }
+        total:
+          type: string
+          description: Sum of bucket amounts (exact decimal string).
+          pattern: '^-?[0-9]+(\.[0-9]+)?$'
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+    CashFlowReport:
+      type: object
+      required: [asOf, currency, receivables, payables]
+      properties:
+        asOf: { type: string, format: date-time }
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+        receivables:
+          $ref: "#/components/schemas/CashFlowSide"
+        payables:
+          $ref: "#/components/schemas/CashFlowSide"
+
+    OrganizationMember:
+      type: object
+      required: [userID, displayName, role, createdAt]
+      properties:
+        userID: { type: string, format: uuid }
+        email:
+          type: [string, "null"]
+          format: email
+        displayName: { type: string }
+        role:
+          type: string
+          enum: [owner, administrator, accountant, reviewer, viewer]
+        createdAt: { type: string, format: date-time }
+    OrganizationMemberList:
+      type: object
+      required: [members]
+      properties:
+        members:
+          type: array
+          items: { $ref: "#/components/schemas/OrganizationMember" }
+    OrganizationMemberRoleUpdate:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [owner, administrator, accountant, reviewer, viewer]
+
+    CertificateAlertSeverity:
+      description: >
+        Open response enum. Known values stay typed while future server values
+        remain decodable and are preserved by the client.
+      anyOf:
+        - type: string
+          enum: [warning, critical, expired]
+        - type: string
+    CertificateExpiryAlert:
+      type: object
+      required: [credentialID, subject, certificateFingerprint, validUntil, daysRemaining, severity]
+      properties:
+        credentialID: { type: string, format: uuid }
+        subject: { type: string }
+        certificateFingerprint: { type: string }
+        validUntil: { type: string, format: date-time }
+        daysRemaining: { type: integer, format: int64 }
+        severity: { $ref: "#/components/schemas/CertificateAlertSeverity" }
+    KsefConnectionList:
+      type: object
+      required: [connections]
+      properties:
+        connections: { type: array, items: { $ref: "#/components/schemas/KsefConnection" } }
+    KsefConnectionCreate:
+      type: object
+      required: [certificateSerial, certificateFingerprint, subject, validFrom, validUntil, providerKind, providerKeyReference]
+      properties:
+        certificateSerial: { type: string }
+        certificateFingerprint: { type: string }
+        subject: { type: string }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+        providerKind: { type: string, enum: [memory_test, local_encrypted, pkcs11, cloud_kms] }
+        providerKeyReference: { type: string }
+    KsefConnection:
+      type: object
+      required: [id, organizationID, certificateSerial, certificateFingerprint, subject, validFrom, validUntil, providerKind, providerKeyReference, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        organizationID: { type: string, format: uuid }
+        certificateSerial: { type: string }
+        certificateFingerprint: { type: string }
+        subject: { type: string }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+        providerKind: { type: string, enum: [memory_test, local_encrypted, pkcs11, cloud_kms] }
+        providerKeyReference: { type: string }
+        status: { type: string, enum: [active, rotated, revoked] }
+        createdAt: { type: string, format: date-time }
+        rotatedAt: { type: [string, "null"], format: date-time }
+        revokedAt: { type: [string, "null"], format: date-time }
+    SyncFreshnessStatus:
+      description: >
+        Open response enum. Known values stay typed while future server values
+        remain decodable and are preserved by the client.
+      anyOf:
+        - type: string
+          enum: [known, unknown]
+        - type: string
+    SyncFreshness:
+      type: object
+      required: [status]
+      properties:
+        status:
+          description: >
+            known when a timestamp exists; unknown when KSeF/bank sync has
+            never succeeded (explicit placeholder, not a silent zero).
+          $ref: "#/components/schemas/SyncFreshnessStatus"
+        lastSuccessAt:
+          type: [string, "null"]
+          format: date-time
+    BankImportCreate:
+      type: object
+      required: [formatHint, contentBase64]
+      properties:
+        formatHint:
+          type: string
+          description: Optional parser hint (camt.053, mt940, csv). Unknown values tolerated.
+        contentBase64:
+          type: string
+          description: Statement bytes, base64. Server stores content-addressed source.
+        profileId: { type: string }
+        csvProfileJson:
+          type: string
+          description: Inline CSV column profile JSON when formatHint is csv.
+    BankImportReverse:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: Optional human-readable reason retained on reversal events.
+    BankImport:
+      type: object
+      required: [id, status, sourceSha256, resourceVersion]
+      properties:
+        id: { type: string }
+        status:
+          type: string
+          enum: [quarantined, parsed, committed, reversed, failed]
+        formatId: { type: string }
+        sourceSha256: { type: string }
+        transactionCount: { type: integer }
+        resourceVersion: { type: string }
+    BankTransactionPage:
+      type: object
+      required: [transactions, nextCursor]
+      properties:
+        transactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/BankTransactionSummary"
+        # Null when the page is empty / past the end (matches live server + hand-written DTO).
+        nextCursor: { type: [string, "null"] }
+    BankTransactionSummary:
+      type: object
+      required:
+        - id
+        - organizationID
+        - bookingDate
+        - amount
+        - availableAmount
+        - credit
+        - resourceVersion
+      properties:
+        id: { type: string }
+        organizationID: { type: string }
+        bookingDate: { type: string, format: date }
+        amount:
+          $ref: "#/components/schemas/Money"
+        availableAmount:
+          $ref: "#/components/schemas/Money"
+        credit: { type: boolean }
+        remittance: { type: string }
+        counterpartyName: { type: string }
+        classification:
+          type: string
+          enum: [duplicate, irrelevant, other]
+        classificationNote: { type: string }
+        resourceVersion: { type: string }
+    ClassifyBankTransactionRequest:
+      type: object
+      required: [reason, expectedResourceVersion]
+      properties:
+        reason:
+          type: string
+          enum: [duplicate, irrelevant, other]
+        note: { type: string }
+        expectedResourceVersion: { type: string }
+    ClassifyBankTransactionResult:
+      type: object
+      required: [bankTransactionID, classification, availableAmount, resourceVersion]
+      properties:
+        bankTransactionID: { type: string, format: uuid }
+        classification:
+          type: string
+          enum: [duplicate, irrelevant, other]
+        classificationNote: { type: string }
+        availableAmount:
+          $ref: "#/components/schemas/Money"
+        resourceVersion: { type: string }
+    ManualSettlementRequest:
+      type: object
+      required: [invoiceID, amount, method, expectedResourceVersion]
+      properties:
+        invoiceID: { type: string, format: uuid }
+        amount:
+          $ref: "#/components/schemas/Money"
+        method:
+          type: string
+          enum: [cash, card, compensation, other]
+        note: { type: string }
+        expectedResourceVersion: { type: string }
+        allowOverpayment: { type: boolean, default: false }
+    ManualSettlementResult:
+      type: object
+      required:
+        - settlementEventID
+        - invoiceID
+        - amount
+        - method
+        - paymentState
+        - openAmount
+        - excessAmount
+        - resourceVersion
+      properties:
+        settlementEventID: { type: string, format: uuid }
+        invoiceID: { type: string, format: uuid }
+        amount:
+          $ref: "#/components/schemas/Money"
+        method:
+          type: string
+          enum: [cash, card, compensation, other]
+        paymentState:
+          type: string
+          enum: [unverified, unpaid, partiallyPaid, paid, overpaid]
+        openAmount:
+          $ref: "#/components/schemas/Money"
+        excessAmount:
+          $ref: "#/components/schemas/Money"
+        resourceVersion: { type: string }
+    SplitAllocationRequest:
+      type: object
+      required:
+        - bankTransactionID
+        - expectedBankTransactionResourceVersion
+        - lines
+      properties:
+        bankTransactionID: { type: string, format: uuid }
+        expectedBankTransactionResourceVersion: { type: string }
+        note: { type: string }
+        lines:
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/SplitAllocationLine"
+    SplitAllocationLine:
+      type: object
+      required: [invoiceID, amount, expectedResourceVersion]
+      properties:
+        invoiceID: { type: string, format: uuid }
+        amount:
+          $ref: "#/components/schemas/Money"
+        expectedResourceVersion: { type: string }
+        allowOverpayment: { type: boolean, default: false }
+    SplitAllocationResult:
+      type: object
+      required:
+        - bankTransactionID
+        - allocatedTotal
+        - availableAmount
+        - bankTransactionResourceVersion
+        - lines
+      properties:
+        bankTransactionID: { type: string, format: uuid }
+        allocatedTotal:
+          $ref: "#/components/schemas/Money"
+        availableAmount:
+          $ref: "#/components/schemas/Money"
+        bankTransactionResourceVersion: { type: string }
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/SplitAllocationLineResult"
+    SplitAllocationLineResult:
+      type: object
+      required:
+        - settlementEventID
+        - invoiceID
+        - amount
+        - paymentState
+        - openAmount
+        - excessAmount
+        - resourceVersion
+      properties:
+        settlementEventID: { type: string, format: uuid }
+        invoiceID: { type: string, format: uuid }
+        amount:
+          $ref: "#/components/schemas/Money"
+        paymentState:
+          type: string
+          enum: [unverified, unpaid, partiallyPaid, paid, overpaid]
+        openAmount:
+          $ref: "#/components/schemas/Money"
+        excessAmount:
+          $ref: "#/components/schemas/Money"
+        resourceVersion: { type: string }
+    CombineAllocationRequest:
+      type: object
+      required:
+        - invoiceID
+        - expectedInvoiceResourceVersion
+        - sources
+      properties:
+        invoiceID: { type: string, format: uuid }
+        expectedInvoiceResourceVersion: { type: string }
+        note: { type: string }
+        allowOverpayment: { type: boolean, default: false }
+        sources:
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/CombineAllocationSource"
+    CombineAllocationSource:
+      type: object
+      required: [bankTransactionID, amount, expectedResourceVersion]
+      properties:
+        bankTransactionID: { type: string, format: uuid }
+        amount:
+          $ref: "#/components/schemas/Money"
+        expectedResourceVersion: { type: string }
+    CombineAllocationResult:
+      type: object
+      required:
+        - invoiceID
+        - allocatedTotal
+        - openAmount
+        - excessAmount
+        - paymentState
+        - resourceVersion
+        - sources
+      properties:
+        invoiceID: { type: string, format: uuid }
+        allocatedTotal:
+          $ref: "#/components/schemas/Money"
+        openAmount:
+          $ref: "#/components/schemas/Money"
+        excessAmount:
+          $ref: "#/components/schemas/Money"
+        paymentState:
+          type: string
+          enum: [unverified, unpaid, partiallyPaid, paid, overpaid]
+        resourceVersion: { type: string }
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/CombineAllocationSourceResult"
+    CombineAllocationSourceResult:
+      type: object
+      required:
+        - settlementEventID
+        - bankTransactionID
+        - amount
+        - availableAmount
+        - resourceVersion
+      properties:
+        settlementEventID: { type: string, format: uuid }
+        bankTransactionID: { type: string, format: uuid }
+        amount:
+          $ref: "#/components/schemas/Money"
+        availableAmount:
+          $ref: "#/components/schemas/Money"
+        resourceVersion: { type: string }
+    SettlementReverseRequest:
+      type: object
+      required: [reason, expectedResourceVersion]
+      properties:
+        reason: { type: string, minLength: 1 }
+        expectedResourceVersion: { type: string }
+    SettlementReverseResult:
+      type: object
+      required:
+        - settlementEventID
+        - reversesEventID
+        - invoiceID
+        - amount
+        - paymentState
+        - openAmount
+        - resourceVersion
+      properties:
+        settlementEventID: { type: string, format: uuid }
+        reversesEventID: { type: string, format: uuid }
+        invoiceID: { type: string, format: uuid }
+        amount:
+          $ref: "#/components/schemas/Money"
+        paymentState:
+          type: string
+          enum: [unverified, unpaid, partiallyPaid, paid, overpaid]
+        openAmount:
+          $ref: "#/components/schemas/Money"
+        resourceVersion: { type: string }
+    ReconciliationInboxPage:
+      type: object
+      required: [suggestions, nextCursor]
+      properties:
+        suggestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReconciliationSuggestion"
+        # Null when the page is empty / past the end (matches live server + hand-written DTO).
+        nextCursor: { type: [string, "null"] }
+    ReconciliationSuggestion:
+      type: object
+      required: [id, bankTransactionID, invoiceID, confidence, engineVersion, resourceVersion]
+      properties:
+        id: { type: string }
+        organizationID:
+          type: string
+          description: Present on change-feed payloads for local cache scoping; optional on inbox API.
+        bankTransactionID: { type: string }
+        invoiceID: { type: string }
+        confidence: { type: integer }
+        engineVersion: { type: string }
+        features:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeatureContribution"
+        proposedAmount:
+          $ref: "#/components/schemas/Money"
+        resourceVersion: { type: string }
+    FeatureContribution:
+      type: object
+      required: [code, points]
+      properties:
+        code: { type: string }
+        points: { type: integer }
+    ReconciliationReviewRequest:
+      type: object
+      required: [expectedResourceVersion]
+      properties:
+        expectedResourceVersion: { type: string }
+        reason: { type: string }
+        amount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: >
+            Optional confirm amount for partial payment (design §18.2).
+            When omitted, allocates min(bank availableAmount, invoice openAmount).
+            When set, must be positive and not exceed that min. Bank
+            availableAmount is reduced by the allocated amount only.
+    ReconciliationReviewResult:
+      type: object
+      required: [suggestionID, status, resourceVersion]
+      properties:
+        suggestionID: { type: string }
+        status:
+          type: string
+          enum: [confirmed, rejected]
+        resourceVersion: { type: string }
+    ObjectStoreReconcileReport:
+      type: object
+      required: [orphans, missing, storeObjects, referencedObjects]
+      properties:
+        orphans:
+          type: integer
+          minimum: 0
+          description: Store keys not referenced by any raw_documents row.
+        missing:
+          type: integer
+          minimum: 0
+          description: raw_documents.object_key values absent from the store.
+        storeObjects:
+          type: integer
+          minimum: 0
+        referencedObjects:
+          type: integer
+          minimum: 0
+    DeadLetterJobPage:
+      type: object
+      required: [jobs, nextCursor]
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeadLetterJob"
+        nextCursor:
+          type: [string, "null"]
+    DeadLetterJob:
+      type: object
+      required: [id, kind, payload, attempt, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string }
+        payload:
+          type: object
+          additionalProperties: true
+        attempt: { type: integer }
+        lastError: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    RequeuedJob:
+      type: object
+      required: [id, kind, payload, attempt, state, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string }
+        payload:
+          type: object
+          additionalProperties: true
+        attempt: { type: integer }
+        state:
+          type: string
+          enum: [pending]
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    SyncRunPage:
+      type: object
+      required: [runs, nextCursor]
+      properties:
+        runs:
+          type: array
+          items: { $ref: "#/components/schemas/SyncRun" }
+        nextCursor: { type: [string, "null"] }
+    SyncRun:
+      type: object
+      required: [id, organizationID, status, startedAt, errorQuarantineCount, detail]
+      properties:
+        id: { type: string, format: uuid }
+        organizationID: { type: string, format: uuid }
+        jobID: { type: [string, "null"], format: uuid }
+        status:
+          type: string
+          enum: [queued, running, completed, failed, skipped]
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: [string, "null"], format: date-time }
+        hwmAfter: { type: [string, "null"], format: date-time }
+        errorQuarantineCount: { type: integer }
+        skipReason: { type: [string, "null"] }
+        detail:
+          type: object
+          additionalProperties: true
+    AuditEventPage:
+      type: object
+      required: [events, nextCursor]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEvent"
+        nextCursor:
+          type: [string, "null"]
+    AuditEvent:
+      type: object
+      required: [sequence, occurredAt, action, resourceType, resourceID, detail]
+      properties:
+        sequence: { type: string }
+        occurredAt: { type: string, format: date-time }
+        actorUserID: { type: [string, "null"], format: uuid }
+        action: { type: string }
+        resourceType: { type: string }
+        resourceID: { type: string }
+        detail:
+          type: object
+          additionalProperties: true
+    OrganizationExportRequest:
+      type: object
+      properties:
+        format:
+          type: string
+          enum: [json, zip]
+          default: json
+        includeRaw:
+          type: boolean
+          default: false
+          description: >
+            When true, embed raw invoice XML (base64) for invoices that have
+            archived sources. Requires invoice.export_raw.
+    OrganizationExport:
+      type: object
+      required:
+        - id
+        - organizationID
+        - requestedByUserID
+        - status
+        - format
+        - includeRaw
+        - invoiceCount
+        - settlementCount
+        - createdAt
+      properties:
+        id: { type: string, format: uuid }
+        organizationID: { type: string, format: uuid }
+        requestedByUserID: { type: string, format: uuid }
+        jobID: { type: [string, "null"], format: uuid }
+        status:
+          type: string
+          enum: [queued, running, completed, failed]
+        format:
+          type: string
+          enum: [json, zip]
+        includeRaw: { type: boolean }
+        invoiceCount: { type: integer }
+        settlementCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: [string, "null"], format: date-time }
+        expiresAt: { type: [string, "null"], format: date-time }
+        errorSafe: { type: [string, "null"] }
+        byteLength: { type: [integer, "null"] }
+        contentType: { type: [string, "null"] }
+        sha256: { type: [string, "null"] }
+        downloadPath:
+          type: [string, "null"]
+          description: >
+            Fresh opaque relative path `/v1/exports/download/{token}` when
+            completed and read by the requesting user. The plaintext path is
+            never retained in durable server command state.
+    DeletionRequestCreate:
+      type: object
+      required: [acknowledgeLegalHold]
+      properties:
+        acknowledgeLegalHold:
+          type: boolean
+          description: Client must confirm the legal-hold notice was shown.
+    DeletionRequest:
+      type: object
+      required:
+        - id
+        - status
+        - legalHoldNote
+        - operatorProcess
+        - sessionsCleared
+        - createdAt
+      properties:
+        id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [recorded, operator_review, completed, rejected]
+        legalHoldNote: { type: string }
+        operatorProcess:
+          type: string
+          description: >
+            For self-host, operators process the queue manually
+            (self_host_operator_review). Managed hosting may substitute a
+            ticketed workflow later.
+        sessionsCleared: { type: integer }
+        createdAt: { type: string, format: date-time }

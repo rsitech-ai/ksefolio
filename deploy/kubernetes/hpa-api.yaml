@@ -1,0 +1,26 @@
+# API HorizontalPodAutoscaler sketch — CPU-based only; not multi-AZ HA.
+# Requires metrics-server (or equivalent metrics.k8s.io). Without it, HPA stays inert.
+# ponytail: min=1 max=3 on a single Deployment; no anti-affinity, no multi-zone —
+# ceiling: not an HA claim; upgrade: Plan 05 Helm HA profile + topology spread.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ksefolio-api
+  labels:
+    app.kubernetes.io/name: ksefolio-api
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: ksefolio
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ksefolio-api
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

@@ -1,0 +1,19 @@
+# RSI Tech path ownership. @s1korrrr is the current lead maintainer; replace
+# with least-privilege organization teams as additional reviewers are added.
+
+* @s1korrrr
+
+# Security policy and threat model
+/SECURITY.md @s1korrrr
+/docs/security/ @s1korrrr
+
+# Persistence (DB, jobs, sync state)
+/server/crates/persistence/ @s1korrrr
+
+# Public API contract (OpenAPI source of truth + generated surfaces)
+/contracts/ @s1korrrr
+/server/openapi/ @s1korrrr
+/server/crates/ksef-contract/ @s1korrrr
+
+# AI / on-device model manifests and synthetic fixtures
+/models/ @s1korrrr

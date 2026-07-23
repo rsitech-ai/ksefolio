@@ -1,0 +1,39 @@
+{
+  "manifestVersion": 1,
+  "model_id": "ranking-placeholder-v0",
+  "version": "0.0.1",
+  "framework": "CoreML",
+  "sha256": "00c0e5e7c9429f71abde063de97f3601a96ff0e478e4ed441fb6a87406c3087a",
+  "artifactPath": "models/fixtures/ranking-placeholder-v0.mlmodel",
+  "artifactSizeBytes": 365,
+  "licenseSPDX": "Apache-2.0",
+  "evaluationDatasetVersion": "synthetic-placeholder-2026-07-22",
+  "releaseStatus": "placeholder",
+  "intendedUse": "Advisory review-queue display ordering; never settlements.",
+  "limitations": [
+    "Not trained on customer or production review labels.",
+    "Weights encode the existing deterministic blend (confidence + semantic).",
+    "Replace after offline training + SPDX/eval gates before claiming learned quality."
+  ],
+  "minimumOS": {
+    "iOS": "26.0",
+    "macOS": "26.0"
+  },
+  "supportedHardware": [
+    "cpu"
+  ],
+  "inputOutputSchema": {
+    "input": "float32[2] = [confidence_0_100, semantic_cosine]",
+    "output": "float32[1] score = 1.0*confidence + 1.0*semantic (placeholder linear)"
+  },
+  "languages": [
+    "pl",
+    "en"
+  ],
+  "sourceRepository": "https://github.com/ksefolio/ksef",
+  "trainingDataStatement": "No customer training data. Synthetic deterministic weights mirroring the stub blend formula.",
+  "qualityMetrics": {
+    "note": "Infrastructure only. Does not claim learned ranking quality."
+  },
+  "privacyClassification": "on-device-local"
+}

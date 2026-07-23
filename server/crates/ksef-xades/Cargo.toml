@@ -1,0 +1,29 @@
+[package]
+name = "ksefolio-ksef-xades"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Pure-Rust AuthTokenRequest 2.1 XAdES signing and independent verification"
+
+[dependencies]
+aes-gcm = { workspace = true }
+argon2 = { workspace = true }
+quick-xml = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+hex = { workspace = true }
+rand = { workspace = true }
+rsa = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+rcgen = { workspace = true }
+tempfile = "3"
+
+[lints]
+workspace = true

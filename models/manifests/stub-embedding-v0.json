@@ -1,0 +1,34 @@
+{
+  "manifestVersion": 1,
+  "model_id": "stub-embedding-v0",
+  "version": "0.0.1",
+  "framework": "CoreML",
+  "sha256": "c83faa01997a46379e299cfd9d9de04bdd6e979ca1aed760729c52c1b5bb4603",
+  "artifactPath": "models/fixtures/stub-embedding-v0.bin",
+  "artifactSizeBytes": 83,
+  "minimumOS": {
+    "iOS": "26.0",
+    "macOS": "26.0"
+  },
+  "supportedHardware": ["cpu"],
+  "inputOutputSchema": {
+    "input": "utf8 text, max 512 chars (normalized)",
+    "output": "float32[32] L2-normalized embedding (stub)"
+  },
+  "languages": ["pl", "en"],
+  "licenseSPDX": "Apache-2.0",
+  "sourceRepository": "https://github.com/ksefolio/ksef",
+  "trainingDataStatement": "No training data. Synthetic fixture bytes for pipeline/hash verification only.",
+  "evaluationDatasetVersion": "synthetic-fixture-2026-07-21",
+  "qualityMetrics": {
+    "note": "Not a production embedding model. Deterministic hash-based stub only."
+  },
+  "privacyClassification": "on-device-local",
+  "releaseStatus": "fixture",
+  "intendedUse": "Advisory semantic ranking for review-queue display ordering.",
+  "limitations": [
+    "Does not claim production retrieval quality.",
+    "Replace with a licensed Core ML sentence-embedding model before production ranking gates.",
+    "Outputs never mutate settlement amounts or candidate sets."
+  ]
+}
