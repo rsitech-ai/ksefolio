@@ -1,0 +1,17 @@
+KSeFolio
+Copyright 2026 Rafal Sikora
+
+KSeFolio is maintained by RSI Tech.
+https://rsitech.ai
+info@rsitech.ai
+
+This product includes software developed by KSeFolio contributors and
+third-party open-source dependencies. Dependency license information is
+available from the lockfiles and generated software bills of materials
+distributed with releases. Pinned Ministry of Finance KSeF interoperability
+artifacts and their MIT notice are listed in THIRD_PARTY_NOTICES.md.
+
+KSeFolio is an independent project. It is not affiliated with, endorsed by, or
+operated by the Polish Ministry of Finance or the National Revenue
+Administration. “KSeF” identifies the public Polish e-invoicing system with
+which this software interoperates.

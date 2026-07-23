@@ -1,0 +1,22 @@
+version = 1
+SPDX-PackageName = "KSeFolio"
+SPDX-PackageSupplier = "RSI Tech <info@rsitech.ai>"
+SPDX-PackageDownloadLocation = "https://github.com/rsitech-ai/ksefolio"
+
+[[annotations]]
+path = "**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Rafal Sikora"
+SPDX-License-Identifier = "Apache-2.0"
+SPDX-FileComment = "KSeFolio is maintained publicly by RSI Tech."
+
+[[annotations]]
+path = [
+  "server/openapi/ksef/2.6.1/openapi.json",
+  "server/schemas/auth-token-request/2.1/AuthTokenRequest.xsd",
+  "server/schemas/fa3/FA_3.xsd",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2025 Ministerstwo Finansów"
+SPDX-License-Identifier = "MIT"
+SPDX-FileComment = "Pinned interoperability artifacts from the official CIRFMF KSeF API repository. Upstream source and refresh instructions are recorded in docs/operations/ksef-contract-update.md."

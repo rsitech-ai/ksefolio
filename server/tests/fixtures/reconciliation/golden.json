@@ -1,0 +1,9 @@
+{
+  "transaction": {
+    "amount": "123.45",
+    "currency": "PLN",
+    "remittance": "FV/2026/0001"
+  },
+  "expectedInvoiceNumber": "FV/2026/0001",
+  "expectedFeatures": ["EXACT_INVOICE_NUMBER", "EXACT_OPEN_AMOUNT"]
+}

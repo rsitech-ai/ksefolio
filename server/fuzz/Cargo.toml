@@ -1,0 +1,39 @@
+[package]
+name = "ksefolio-server-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+license = "Apache-2.0"
+
+# Standalone workspace so nightly/libFuzzer stays out of the stable server workspace.
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ksefolio-invoice-parser = { path = "../crates/invoice-parser" }
+ksefolio-bank-import = { path = "../crates/bank-import" }
+ksefolio-ksef-sync = { path = "../crates/ksef-sync" }
+
+[[bin]]
+name = "fa3_xml"
+path = "fuzz_targets/fa3_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bank_parsers"
+path = "fuzz_targets/bank_parsers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "archive_unpack"
+path = "fuzz_targets/archive_unpack.rs"
+test = false
+doc = false
+bench = false

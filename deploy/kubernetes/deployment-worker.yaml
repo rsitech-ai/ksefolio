@@ -1,0 +1,73 @@
+# Worker Deployment sketch — single replica, not HA.
+# No worker HPA (leased/stateful jobs); no worker PDB in this sketch — see hpa-api.yaml / pdb-api.yaml for API only.
+# Worker podAntiAffinity: commented soft PreferNoSchedule sketch below (hostname topology).
+# ponytail: replicas=1 — soft anti-affinity is a no-op until replicas>=2; still ≠ multi-AZ /
+# TopologySpreadConstraints / Helm HA. Ceiling: optional soft node spread only; upgrade:
+# Plan 05 Helm HA profile + zone topology + lease-collision review before multi-replica workers.
+# Binary reads KSEFOLIO_DATABASE_URL only (Compose maps WORKER_DATABASE_URL → DATABASE_URL).
+# Default below uses the shared API URL; switch secretKeyRef to KSEFOLIO_WORKER_DATABASE_URL for a
+# dedicated BYPASSRLS login.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ksefolio-worker
+  labels:
+    app.kubernetes.io/name: ksefolio-worker
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/part-of: ksefolio
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ksefolio-worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ksefolio-worker
+        app.kubernetes.io/component: worker
+        app.kubernetes.io/part-of: ksefolio
+    spec:
+      # DISABLED — honest soft anti-affinity sketch only. Uncomment after replicas>1 and
+      # accepting that PreferNoSchedule ≠ zone HA and multi-worker needs lease/job review.
+      # affinity:
+      #   podAntiAffinity:
+      #     preferredDuringSchedulingIgnoredDuringExecution:
+      #       - weight: 100
+      #         podAffinityTerm:
+      #           labelSelector:
+      #             matchLabels:
+      #               app.kubernetes.io/name: ksefolio-worker
+      #           topologyKey: kubernetes.io/hostname
+      containers:
+        - name: worker
+          # Build: docker build -f server/Dockerfile -t ksefolio-server:local .
+          image: ksefolio-server:local
+          imagePullPolicy: IfNotPresent
+          args:
+            - "worker"
+            - "--worker-id"
+            - "k8s-1"
+            - "--max-jobs"
+            - "25"
+            - "--poll-secs"
+            - "5"
+          envFrom:
+            - configMapRef:
+                name: ksefolio-config
+            - secretRef:
+                name: ksefolio-secrets
+          env:
+            # Overrides envFrom so a dedicated worker key can be selected without affecting API.
+            - name: KSEFOLIO_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: ksefolio-secrets
+                  key: KSEFOLIO_DATABASE_URL
+                  # key: KSEFOLIO_WORKER_DATABASE_URL
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi

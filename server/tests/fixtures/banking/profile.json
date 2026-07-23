@@ -1,0 +1,18 @@
+{
+  "delimiter": ",",
+  "hasHeader": true,
+  "columns": {
+    "bookingDate": "date",
+    "amount": "amount",
+    "currency": "currency",
+    "creditDebit": "side",
+    "reference": "ref",
+    "remittance": "description",
+    "counterpartyName": "counterparty",
+    "counterpartyIban": "iban",
+    "accountIban": "account"
+  },
+  "dateFormat": "%Y-%m-%d",
+  "creditValues": ["CRDT", "C", "credit"],
+  "debitValues": ["DBIT", "D", "debit"]
+}

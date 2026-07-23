@@ -1,0 +1,68 @@
+# API Deployment sketch — single replica, not HA.
+# Optional sketches: hpa-api.yaml (CPU HPA, needs metrics-server), pdb-api.yaml (minAvailable 1).
+# API TopologySpreadConstraints: commented soft ScheduleAnyway sketch below (hostname topology).
+# ponytail: replicas=1 — soft hostname spread is a no-op until replicas>=2; still ≠ multi-AZ /
+# zone TopologySpread / Helm HA. Ceiling: optional soft node spread only; upgrade:
+# Plan 05 Helm HA profile + topology.kubernetes.io/zone (+ DoNotSchedule once multi-AZ baseline).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ksefolio-api
+  labels:
+    app.kubernetes.io/name: ksefolio-api
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: ksefolio
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ksefolio-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ksefolio-api
+        app.kubernetes.io/component: api
+        app.kubernetes.io/part-of: ksefolio
+    spec:
+      # DISABLED — honest soft TopologySpreadConstraints sketch only. Uncomment after
+      # replicas>1 and accepting that ScheduleAnyway + hostname ≠ zone / multi-AZ HA.
+      # topologySpreadConstraints:
+      #   - maxSkew: 1
+      #     topologyKey: kubernetes.io/hostname
+      #     whenUnsatisfiable: ScheduleAnyway
+      #     labelSelector:
+      #       matchLabels:
+      #         app.kubernetes.io/name: ksefolio-api
+      containers:
+        - name: api
+          # Build: docker build -f server/Dockerfile -t ksefolio-server:local .
+          image: ksefolio-server:local
+          imagePullPolicy: IfNotPresent
+          args: ["api", "--bind", "0.0.0.0:8080"]
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: ksefolio-config
+            - secretRef:
+                name: ksefolio-secrets
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi

@@ -1,0 +1,92 @@
+[workspace]
+resolver = "2"
+members = [
+    "apps/server",
+    "crates/domain",
+    "crates/persistence",
+    "crates/api-server",
+    "crates/ksef-contract",
+    "crates/ksef-client",
+    "crates/ksef-xades",
+    "crates/ksef-sync",
+    "crates/invoice-parser",
+    "crates/bank-import",
+    "crates/reconciliation",
+    "crates/job-runner",
+    "crates/object-storage",
+    "crates/notifications",
+    "crates/telemetry",
+]
+exclude = ["fuzz"]
+
+[workspace.package]
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.85"
+
+[workspace.dependencies]
+anyhow = "1"
+async-trait = "0.1"
+axum = { version = "0.8", features = ["json", "macros"] }
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive", "env"] }
+futures = "0.3"
+hex = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+tar = "0.4"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+object_store = { version = "0.14", default-features = false, features = ["aws"] }
+quick-xml = { version = "0.41", features = ["serialize"] }
+rand = "0.8"
+rsa = { version = "0.9", default-features = false, features = ["std", "pem", "sha2"] }
+rust_decimal = { version = "1", features = ["serde-str"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = [
+    "runtime-tokio",
+    "postgres",
+    "chrono",
+    "uuid",
+    "json",
+    "rust_decimal",
+    "migrate",
+    "macros",
+] }
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+tower-http = { version = "0.6", features = ["trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+zeroize = { version = "1", features = ["derive"] }
+aes-gcm = { version = "0.10", features = ["zeroize"] }
+argon2 = { version = "=0.5.3", features = ["zeroize"] }
+aes = "=0.8.4"
+cbc = { version = "=0.1.2", features = ["alloc", "zeroize"] }
+rcgen = "0.13"
+reqwest = { version = "0.12", default-features = false, features = [
+    "json",
+    "rustls-tls",
+] }
+x509-cert = "=0.2.5"
+
+ksefolio-domain = { path = "crates/domain" }
+ksefolio-persistence = { path = "crates/persistence" }
+ksefolio-api-server = { path = "crates/api-server" }
+ksefolio-ksef-contract = { path = "crates/ksef-contract" }
+ksefolio-ksef-client = { path = "crates/ksef-client" }
+ksefolio-ksef-xades = { path = "crates/ksef-xades" }
+ksefolio-ksef-sync = { path = "crates/ksef-sync" }
+ksefolio-invoice-parser = { path = "crates/invoice-parser" }
+ksefolio-bank-import = { path = "crates/bank-import" }
+ksefolio-reconciliation = { path = "crates/reconciliation" }
+ksefolio-job-runner = { path = "crates/job-runner" }
+ksefolio-object-storage = { path = "crates/object-storage" }
+ksefolio-notifications = { path = "crates/notifications" }
+ksefolio-telemetry = { path = "crates/telemetry" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

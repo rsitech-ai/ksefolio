@@ -1,0 +1,52 @@
+[package]
+name = "ksefolio-server"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "ksefolio-server"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+axum = { workspace = true }
+ksefolio-api-server = { workspace = true }
+ksefolio-domain = { workspace = true }
+ksefolio-job-runner = { workspace = true }
+ksefolio-ksef-xades = { workspace = true }
+ksefolio-object-storage = { workspace = true }
+ksefolio-persistence = { workspace = true }
+ksefolio-notifications = { workspace = true }
+ksefolio-telemetry = { workspace = true }
+chrono = { workspace = true }
+hex = { workspace = true }
+rsa = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+uuid = { workspace = true }
+x509-cert = { workspace = true }
+zeroize = { workspace = true }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+hex = { workspace = true }
+sha2 = { workspace = true }
+chrono = { workspace = true }
+base64 = { workspace = true }
+ksefolio-job-runner = { workspace = true }
+rand = { workspace = true }
+rcgen = { workspace = true }
+rust_decimal = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tower = { version = "0.5", features = ["util"] }
+uuid = { workspace = true }

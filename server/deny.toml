@@ -1,0 +1,57 @@
+# cargo-deny policy for the KSeFolio server workspace (design §26 supply-chain).
+# Local: ./scripts/cargo-deny-check.sh  |  cd server && cargo deny check
+# Not wired as required PR CI yet — engineering gate / future rust.yml step.
+
+[graph]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+]
+all-features = true
+
+[advisories]
+yanked = "deny"
+# Transitive / unpatched; track upgrades separately (do not claim vuln-free).
+ignore = [
+    { id = "RUSTSEC-2023-0071", reason = "rsa Marvin Attack: no safe upgrade yet; used for KSeF crypto paths — revisit when RustCrypto ships a fix" },
+]
+
+[licenses]
+version = 2
+confidence-threshold = 0.8
+unused-allowed-license = "allow"
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "Zlib",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "OpenSSL",
+    "MPL-2.0",
+]
+
+[licenses.private]
+# Workspace crates are unpublished and Apache-2.0 licensed at the repo root.
+ignore = true
+
+[bans]
+# Workspace Cargo.toml path deps use version = "*"; keep as warn until versions are pinned.
+multiple-versions = "warn"
+wildcards = "warn"
+highlight = "all"
+workspace-default-features = "allow"
+external-default-features = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

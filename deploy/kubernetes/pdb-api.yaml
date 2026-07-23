@@ -1,0 +1,19 @@
+# API PodDisruptionBudget sketch — minAvailable 1; not multi-AZ HA.
+# With Deployment replicas=1 this only limits voluntary disruptions (drain/evict);
+# it does not create redundancy or survive node/zone loss.
+# ponytail: minAvailable=1 on a 1-replica Deployment — ceiling: disruption polish only,
+# not HA; upgrade: multi-replica + anti-affinity + Plan 05 Helm HA profile.
+# Worker: no HPA (stateful/leased jobs); no worker PDB in this sketch.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ksefolio-api
+  labels:
+    app.kubernetes.io/name: ksefolio-api
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: ksefolio
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ksefolio-api

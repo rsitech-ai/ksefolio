@@ -1,0 +1,47 @@
+# NetworkPolicy sketch — not HA, not production-hardened.
+# CNI/policy enforcement is cluster-dependent (Calico, Cilium, etc.); no-op without a
+# policy-capable CNI. This is a layout sketch only.
+#
+# Apply order: Deployments/Services first, then this file. Applying default-deny before
+# workloads exist is fine (no pods yet); applying it alone without the API allow rule
+# below will block probe/traffic to api until allow-ingress is applied.
+#
+# ponytail: no egress restrictions — worker/api need Postgres, DNS, HTTPS (OIDC/S3/KSeF)
+# to varying hosts; ceiling: open egress; upgrade: Plan 05 Helm profile with explicit
+# egress to DB CIDR + kube-dns + HTTPS only.
+
+---
+# Default-deny ingress for ksefolio pods (namespace-scoped; pair with allow rules below).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ksefolio-default-deny-ingress
+  labels:
+    app.kubernetes.io/part-of: ksefolio
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/part-of: ksefolio
+  policyTypes:
+    - Ingress
+
+---
+# API: allow TCP 8080 from anywhere (sketch — not an ingress-controller allowlist).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ksefolio-api-allow-ingress
+  labels:
+    app.kubernetes.io/name: ksefolio-api
+    app.kubernetes.io/component: api
+    app.kubernetes.io/part-of: ksefolio
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: ksefolio-api
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080

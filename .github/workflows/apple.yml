@@ -1,0 +1,58 @@
+# Apple package tests. No signing secrets or Developer Program credentials required.
+#
+# Required gate: `swift test` for clients/apple/Packages/KSeFKit.
+# Core AI 27 isolation is a required gate; production Core AI remains blocked.
+# Optional Xcode app schemes (iOS/macOS/Widgets) are skipped here — unsigned
+# xcodebuild is flaky without provisioning; run locally via XcodeGen when needed.
+name: apple
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coreai27-isolation:
+    name: Core AI 27 isolation
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Stable isolation (no Core AI in project.yml / Apps / Packages)
+        run: bash clients/apple/Scripts/coreai27/check_isolation.sh
+
+      - name: Final SDK gate fails honestly without Xcode 27
+        run: |
+          if bash clients/apple/Scripts/coreai27/check_final_sdk.sh; then
+            echo "check_final_sdk.sh must fail until final Xcode 27 is available" >&2
+            exit 1
+          fi
+
+      - name: KSeFolioCoreAI27 stub package tests
+        run: swift test --package-path clients/apple/Packages/KSeFolioCoreAI27
+
+  ksefkit:
+    name: KSeFKit swift test
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: clients/apple/Packages/KSeFKit
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Show Swift / Xcode
+        run: |
+          swift --version
+          xcodebuild -version
+
+      - name: swift test
+        run: swift test

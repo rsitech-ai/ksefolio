@@ -1,0 +1,21 @@
+# Non-secret configuration placeholders for the K8s sketch.
+# Not HA / not production — see README.md.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ksefolio-config
+  labels:
+    app.kubernetes.io/name: ksefolio
+    app.kubernetes.io/part-of: ksefolio
+data:
+  KSEFOLIO_ENV_PROFILE: "development"
+  KSEFOLIO_PUBLIC_BASE_URL: "http://127.0.0.1:8080"
+  KSEFOLIO_OIDC_REDIRECT_URIS: "ksef://auth/callback,http://127.0.0.1/auth/callback"
+  KSEFOLIO_DEV_IDENTITY: "true"
+  # Leave empty for community-style zero telemetry.
+  KSEFOLIO_OTEL_ENDPOINT: ""
+  KSEFOLIO_S3_ENDPOINT: "http://minio:9000"
+  KSEFOLIO_S3_BUCKET: "ksefolio"
+  KSEFOLIO_S3_REGION: "us-east-1"
+  KSEFOLIO_S3_PATH_STYLE: "true"
+  RUST_LOG: "info,sqlx=warn"

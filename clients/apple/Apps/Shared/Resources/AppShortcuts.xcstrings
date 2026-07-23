@@ -1,0 +1,159 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Find invoices in ${applicationName}": {
+      "comment": "App Shortcut spoken phrase / synonym for FindInvoicesIntent",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find invoices in ${applicationName}"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Znajdź faktury w ${applicationName}"
+          }
+        }
+      }
+    },
+    "Search invoices in ${applicationName}": {
+      "comment": "App Shortcut spoken phrase / synonym for FindInvoicesIntent",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search invoices in ${applicationName}"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szukaj faktur w ${applicationName}"
+          }
+        }
+      }
+    },
+    "Open reconciliation in ${applicationName}": {
+      "comment": "App Shortcut spoken phrase / synonym for OpenReconciliationInboxIntent",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open reconciliation in ${applicationName}"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz weryfikację w ${applicationName}"
+          }
+        }
+      }
+    },
+    "Show review inbox in ${applicationName}": {
+      "comment": "App Shortcut spoken phrase / synonym for OpenReconciliationInboxIntent",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show review inbox in ${applicationName}"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż skrzynkę weryfikacji w ${applicationName}"
+          }
+        }
+      }
+    },
+    "Show overdue in ${applicationName}": {
+      "comment": "App Shortcut spoken phrase / synonym for ShowOverdueSummaryIntent",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show overdue in ${applicationName}"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż przeterminowane w ${applicationName}"
+          }
+        }
+      }
+    },
+    "Overdue summary in ${applicationName}": {
+      "comment": "App Shortcut spoken phrase / synonym for ShowOverdueSummaryIntent",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overdue summary in ${applicationName}"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podsumowanie przeterminowanych w ${applicationName}"
+          }
+        }
+      }
+    },
+    "Refresh ${applicationName}": {
+      "comment": "App Shortcut spoken phrase / synonym for RefreshOrganizationIntent",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh ${applicationName}"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Odśwież ${applicationName}"
+          }
+        }
+      }
+    },
+    "Synchronize ${applicationName}": {
+      "comment": "App Shortcut spoken phrase / synonym for RefreshOrganizationIntent",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronize ${applicationName}"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronizuj ${applicationName}"
+          }
+        }
+      }
+    },
+    "Open invoice in ${applicationName}": {
+      "comment": "App Shortcut spoken phrase / synonym for OpenInvoiceIntent",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open invoice in ${applicationName}"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otwórz fakturę w ${applicationName}"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

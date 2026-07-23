@@ -1,0 +1,15 @@
+.git
+.github
+.cursor
+.vscode
+**/.DS_Store
+**/target/
+**/.build/
+**/DerivedData/
+**/.swiftpm/
+clients/
+docs/
+models/
+scripts/
+*.md
+!server/**/*.md

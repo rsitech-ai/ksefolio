@@ -1,0 +1,69 @@
+# PARTIAL — CodeQL (SAST) sketch for Scorecard SAST.
+#
+# Thin Rust-only analysis under server/. Enables Scorecard SAST once this file
+# is on the default branch. Does NOT claim a Scorecard pass, Gate F Done, or
+# SLSA. Not a branch-protection required check. See:
+#   docs/operations/scorecard-remediation.md
+#   docs/evidence/scorecard.md
+#   docs/operations/actions-pinning.md
+#
+# Language ceiling: Swift (clients/apple) is not analyzed here. Add a separate
+# macos CodeQL (or other SAST) job if client coverage is required later.
+#
+# Third-party Actions are pinned by full commit SHA (tag comment is
+# documentation only). Policy: docs/operations/actions-pinning.md
+name: codeql
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+  schedule:
+    # Weekly; Scorecard may also look for recent analysis runs.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (rust)
+    runs-on: ubuntu-latest
+    # Non-blocking sketch: never add as a required status check.
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # CodeQL Rust (build-mode: none) still needs rustup/cargo for rust-analyzer.
+      # Replace curl|sh rustup (Scorecard downloadThenRun) with SHA-pinned Action.
+      # Explicit toolchain= because @rev is a commit SHA, not @stable.
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@2c7215f132e9ebf062739d9130488b56d53c060c # master
+        with:
+          toolchain: stable
+
+      - name: Select toolchain from rust-toolchain.toml
+        working-directory: server
+        run: rustup show
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@e4fba868fa4b1b91e1fdab776edc8cfbe6e9fb81 # v4.37.3
+        with:
+          languages: rust
+          build-mode: none
+          source-root: server
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@e4fba868fa4b1b91e1fdab776edc8cfbe6e9fb81 # v4.37.3
+        with:
+          category: "/language:rust"

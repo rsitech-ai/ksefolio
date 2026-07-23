@@ -1,0 +1,7 @@
+# Imported government schemas must remain byte-for-byte identical to the
+# published contract, including upstream whitespace.
+server/schemas/**/*.xsd -whitespace
+
+# Captured command output is immutable evidence. Do not normalize it after the
+# fact merely to satisfy source-oriented whitespace checks.
+docs/evidence/artifacts/** -whitespace

@@ -1,0 +1,187 @@
+# Community Docker Compose for KSeFolio (contributor / self-host preview).
+# From this directory:
+#   cp .env.example .env
+#   docker compose up --build -d
+#
+# Optional Keycloak (real OIDC):
+#   docker compose --profile oidc up -d
+# Optional OTLP collector (debug exporter):
+#   docker compose --profile otel up -d
+#   then set KSEFOLIO_OTEL_ENDPOINT=http://otel-collector:4318
+# See docs/operations/community-compose.md
+
+name: ksefolio
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ksefolio}
+      POSTGRES_USER: ${POSTGRES_USER:-ksefolio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-development-only-password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ksefolio-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ksefolio -d ksefolio"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-ksefolio-development}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-ksefolio-development-secret}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - ksefolio-minio:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Create the application bucket once MinIO is healthy.
+  minio-init:
+    image: minio/mc:RELEASE.2025-08-13T08-35-41Z
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-ksefolio-development}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-ksefolio-development-secret}
+      KSEFOLIO_S3_BUCKET: ${KSEFOLIO_S3_BUCKET:-ksefolio}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$$KSEFOLIO_S3_BUCKET"
+        mc anonymous set none "local/$$KSEFOLIO_S3_BUCKET"
+    restart: "no"
+
+  ksefolio-api:
+    build:
+      context: ../..
+      dockerfile: server/Dockerfile
+    command: ["api", "--bind", "0.0.0.0:8080"]
+    environment:
+      KSEFOLIO_DATABASE_URL: ${KSEFOLIO_DATABASE_URL:?copy .env.example to .env or set KSEFOLIO_DATABASE_URL}
+      KSEFOLIO_S3_ENDPOINT: ${KSEFOLIO_S3_ENDPOINT:-http://minio:9000}
+      KSEFOLIO_S3_BUCKET: ${KSEFOLIO_S3_BUCKET:-ksefolio}
+      KSEFOLIO_S3_ACCESS_KEY: ${KSEFOLIO_S3_ACCESS_KEY:-ksefolio-development}
+      KSEFOLIO_S3_SECRET_KEY: ${KSEFOLIO_S3_SECRET_KEY:-ksefolio-development-secret}
+      KSEFOLIO_S3_REGION: ${KSEFOLIO_S3_REGION:-us-east-1}
+      KSEFOLIO_S3_PATH_STYLE: ${KSEFOLIO_S3_PATH_STYLE:-true}
+      KSEFOLIO_ENV_PROFILE: ${KSEFOLIO_ENV_PROFILE:-development}
+      KSEFOLIO_PUBLIC_BASE_URL: ${KSEFOLIO_PUBLIC_BASE_URL:-http://127.0.0.1:8080}
+      KSEFOLIO_OIDC_REDIRECT_URIS: ${KSEFOLIO_OIDC_REDIRECT_URIS:-ksef://auth/callback,http://127.0.0.1/auth/callback}
+      KSEFOLIO_DEV_IDENTITY: ${KSEFOLIO_DEV_IDENTITY:-true}
+      KSEFOLIO_OIDC_ISSUER: ${KSEFOLIO_OIDC_ISSUER:-}
+      KSEFOLIO_OIDC_ISSUER_ALIASES: ${KSEFOLIO_OIDC_ISSUER_ALIASES:-}
+      KSEFOLIO_OIDC_CLIENT_ID: ${KSEFOLIO_OIDC_CLIENT_ID:-}
+      KSEFOLIO_OIDC_CLIENT_SECRET: ${KSEFOLIO_OIDC_CLIENT_SECRET:-}
+      # Optional OTLP HTTP base URL; unset = zero telemetry (community default).
+      KSEFOLIO_OTEL_ENDPOINT: ${KSEFOLIO_OTEL_ENDPOINT:-}
+      RUST_LOG: ${RUST_LOG:-info,sqlx=warn}
+    ports:
+      - "${KSEFOLIO_API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    restart: unless-stopped
+
+  ksefolio-worker:
+    build:
+      context: ../..
+      dockerfile: server/Dockerfile
+    command:
+      [
+        "worker",
+        "--worker-id",
+        "compose-1",
+        "--max-jobs",
+        "25",
+        "--poll-secs",
+        "5",
+      ]
+    environment:
+      # Prefer dedicated BYPASSRLS login when set; else SET LOCAL ROLE on shared URL.
+      KSEFOLIO_DATABASE_URL: ${KSEFOLIO_WORKER_DATABASE_URL:-${KSEFOLIO_DATABASE_URL:?copy .env.example to .env or set KSEFOLIO_DATABASE_URL}}
+      KSEFOLIO_S3_ENDPOINT: ${KSEFOLIO_S3_ENDPOINT:-http://minio:9000}
+      KSEFOLIO_S3_BUCKET: ${KSEFOLIO_S3_BUCKET:-ksefolio}
+      KSEFOLIO_S3_ACCESS_KEY: ${KSEFOLIO_S3_ACCESS_KEY:-ksefolio-development}
+      KSEFOLIO_S3_SECRET_KEY: ${KSEFOLIO_S3_SECRET_KEY:-ksefolio-development-secret}
+      KSEFOLIO_S3_REGION: ${KSEFOLIO_S3_REGION:-us-east-1}
+      KSEFOLIO_S3_PATH_STYLE: ${KSEFOLIO_S3_PATH_STYLE:-true}
+      # Optional OTLP HTTP base URL; unset = zero telemetry (community default).
+      KSEFOLIO_OTEL_ENDPOINT: ${KSEFOLIO_OTEL_ENDPOINT:-}
+      RUST_LOG: ${RUST_LOG:-info,sqlx=warn}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      ksefolio-api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Optional real IdP. Not started by default — use --profile oidc.
+  # Imports deploy/compose/keycloak/ksefolio-realm.json (ksefolio-server + ksefolio-native).
+  # Then set KSEFOLIO_OIDC_* and KSEFOLIO_DEV_IDENTITY=false on ksefolio-api.
+  #
+  # Hostname v2 dual-issuer pattern (browser vs container network):
+  #   KC_HOSTNAME = front-channel URL (tokens + authorize in the browser)
+  #   KC_HOSTNAME_BACKCHANNEL_DYNAMIC = token/JWKS follow the request Host
+  #     so the API can discover via http://keycloak:8080 while iss stays
+  #     http://127.0.0.1:8081/realms/ksefolio
+  keycloak:
+    profiles: ["oidc"]
+    image: quay.io/keycloak/keycloak:26.0
+    command: ["start-dev", "--http-port=8080", "--import-realm"]
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      # Full URL required when backchannel-dynamic is true (Keycloak hostname v2).
+      KC_HOSTNAME: ${KC_HOSTNAME:-http://127.0.0.1:8081}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: ${KC_HOSTNAME_BACKCHANNEL_DYNAMIC:-true}
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
+    ports:
+      - "${KEYCLOAK_PORT:-8081}:8080"
+    volumes:
+      - ./keycloak/ksefolio-realm.json:/opt/keycloak/data/import/ksefolio-realm.json:ro
+    restart: unless-stopped
+
+
+  # Optional OTLP collector. Not started by default — use --profile otel.
+  # Point API/worker at http://otel-collector:4318 (see .env.example).
+  otel-collector:
+    profiles: ["otel"]
+    image: otel/opentelemetry-collector-contrib:0.120.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel/collector-config.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "${OTEL_COLLECTOR_HTTP_PORT:-4318}:4318"
+      - "${OTEL_COLLECTOR_GRPC_PORT:-4317}:4317"
+    restart: unless-stopped
+
+volumes:
+  ksefolio-postgres:
+  ksefolio-minio:

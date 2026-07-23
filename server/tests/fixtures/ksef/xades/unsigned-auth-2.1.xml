@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8"?><AuthTokenRequest xmlns="http://ksef.mf.gov.pl/auth/token/2.1"><Challenge>20260721-CR-0000000000-0000000000-00</Challenge><ContextIdentifier><Type>nip</Type><Value>5261040828</Value></ContextIdentifier><SubjectIdentifierType>certificateSubject</SubjectIdentifierType></AuthTokenRequest>
