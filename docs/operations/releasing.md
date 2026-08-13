@@ -38,6 +38,19 @@ Widget targets are intentionally not embedded in `0.1.0`: embedding remains
 blocked until the host and extension share a provisioned App Group and pass a
 signed cross-process snapshot smoke.
 
+From the exact clean commit intended for release, run:
+
+```bash
+./scripts/package-macos-release.sh
+```
+
+The command generates the Xcode project, creates the Developer ID archive,
+packages the archived application as a ZIP under the ignored
+`artifacts/release/` directory, and prints its SHA-256 digest. It refuses to
+overwrite an existing archive or ZIP. It does **not** notarize, staple, or
+publish the artifact; complete the remaining gates below against the exact
+printed digest.
+
 1. Generate the project from `clients/apple/project.yml`.
 2. Archive the `KSeFoliomacOS` scheme in Release from the exact clean tag.
 3. Inspect the app and every nested executable with `codesign --verify
