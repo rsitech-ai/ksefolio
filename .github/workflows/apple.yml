@@ -26,6 +26,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Install ripgrep
+        run: brew install ripgrep
+
       - name: Stable isolation (no Core AI in project.yml / Apps / Packages)
         run: bash clients/apple/Scripts/coreai27/check_isolation.sh
 
